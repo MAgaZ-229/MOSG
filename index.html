@@ -1,0 +1,321 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ГУСЬ.exe</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090b18;color:white;
+ font-family:Arial,sans-serif;overflow:hidden;
+}
+canvas{display:block;width:100vw;height:100vh}
+#hud{
+ position:fixed;top:15px;left:15px;right:15px;
+ display:flex;justify-content:space-between;
+ pointer-events:none;font-weight:bold;
+ text-shadow:0 2px 5px black;font-size:18px;
+}
+.panel{
+ background:#171b30dd;padding:12px 17px;
+ border:1px solid #6572a5;border-radius:12px;
+}
+#message{
+ position:fixed;top:50%;left:50%;
+ transform:translate(-50%,-50%);
+ text-align:center;width:90%;max-width:500px;
+ background:#11152bee;padding:30px;
+ border:2px solid #a1ff8a;border-radius:20px;
+}
+h1{font-size:42px;color:#a1ff8a;margin:0 0 10px}
+button{
+ background:#a1ff8a;border:0;border-radius:10px;
+ padding:14px 30px;font-weight:bold;font-size:18px;
+ cursor:pointer;margin-top:15px;
+}
+button:hover{transform:scale(1.05)}
+small{color:#c1c8df;line-height:1.7}
+.hidden{display:none!important}
+#warning{
+ position:fixed;bottom:20px;left:50%;
+ transform:translateX(-50%);
+ color:#ffdc72;font-weight:bold;
+ text-shadow:0 2px 5px black;
+ text-align:center;
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div class="panel">🧠 НЕЙРОНЫ: <span id="score">0</span></div>
+ <div class="panel">💀 ХАОС: <span id="chaos">0</span>%</div>
+ <div class="panel">🏆 РЕКОРД: <span id="record">0</span></div>
+</div>
+
+<div id="message">
+ <h1>ГУСЬ.exe</h1>
+ <h2>ПОСЛЕДНИЙ НЕЙРОН</h2>
+ <p>Ты — гусь. Мир сошёл с ума.</p>
+ <small>
+ Собирай хлеб 🍞<br>
+ Избегай злых уток 🦆<br>
+ Собирай нейроны 🧠<br>
+ Используй крик для уничтожения их планов 📢<br><br>
+ WASD / стрелки — движение<br>
+ ПРОБЕЛ — ГААГАААА!
+ </small><br>
+ <button onclick="start()">НАЧАТЬ БЕЗУМИЕ</button>
+</div>
+
+<div id="warning"></div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+onresize=resize;
+
+const $=id=>document.getElementById(id);
+
+let goose,items,enemies,particles;
+let score,chaos,playing,frame;
+let keys={};
+let rotation=0;
+let gravity=1;
+let glitch=0;
+let record=Number(localStorage.getItem("gooseRecord")||0);
+
+$("record").textContent=record;
+
+const random=(a,b)=>Math.random()*(b-a)+a;
+
+function start(){
+ $("message").classList.add("hidden");
+ goose={x:W/2,y:H/2,vx:0,vy:0,size:25};
+ items=[];enemies=[];particles=[];
+ score=0;chaos=0;frame=0;
+ rotation=0;gravity=1;glitch=0;
+ playing=true;
+ requestAnimationFrame(loop);
+}
+
+function spawnItem(){
+ const type=Math.random()<.2?"brain":"bread";
+ items.push({
+  x:random(30,W-30),
+  y:random(70,H-30),
+  type,
+  phase:random(0,10)
+ });
+}
+
+function spawnEnemy(){
+ enemies.push({
+  x:random(20,W-20),
+  y:random(80,H-20),
+  vx:random(-2,2),
+  vy:random(-2,2),
+  stunned:0,
+  size:24
+ });
+}
+
+function burst(x,y,color){
+ for(let i=0;i<12;i++){
+  particles.push({
+   x,y,
+   vx:random(-5,5),
+   vy:random(-5,5),
+   life:30,
+   color
+  });
+ }
+}
+
+function honk(){
+ if(!playing)return;
+ glitch=20;
+ burst(goose.x,goose.y,"#a1ff8a");
+ enemies.forEach(e=>{
+  let d=Math.hypot(e.x-goose.x,e.y-goose.y);
+  if(d<190){
+   e.stunned=100;
+   score+=2;
+  }
+ });
+ chaos=Math.min(100,chaos+4);
+}
+
+document.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if([" ","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key))
+ e.preventDefault();
+ if(e.code==="Space"&&!e.repeat)honk();
+});
+document.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+function loop(){
+ if(!playing)return;
+ frame++;
+
+ ctx.save();
+ ctx.fillStyle="#10152a";
+ ctx.fillRect(0,0,W,H);
+
+ // Безумная гравитация
+ if(frame%500===0){
+  gravity*=-1;
+  chaos=Math.min(100,chaos+10);
+  $("warning").textContent=gravity===1?
+  "ГРАВИТАЦИЯ ВЕРНУЛАСЬ. ПОКА ЧТО.":
+  "ВНИМАНИЕ: ГРАВИТАЦИЯ УВОЛЕНА!";
+ }
+ 
+ if(frame%900===0){
+  rotation+=Math.PI/2;
+  chaos=Math.min(100,chaos+15);
+ }
+
+ // Фоновая сетка
+ ctx.strokeStyle="#202946";
+ ctx.lineWidth=1;
+ for(let x=0;x<W;x+=50){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+ }
+ for(let y=0;y<H;y+=50){
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+ }
+
+ // Движение
+ let speed=0.6;
+ let dx=(keys.d||keys.arrowright?1:0)-
+        (keys.a||keys.arrowleft?1:0);
+ let dy=(keys.s||keys.arrowdown?1:0)-
+        (keys.w||keys.arrowup?1:0);
+
+ if(gravity===-1)dy*=-1;
+ if(rotation%Math.PI!==0)[dx,dy]=[dy,dx];
+
+ goose.vx+=dx*speed;
+ goose.vy+=dy*speed;
+ goose.vx*=.91;goose.vy*=.91;
+
+ goose.x+=goose.vx;
+ goose.y+=goose.vy;
+
+ goose.x=Math.max(20,Math.min(W-20,goose.x));
+ goose.y=Math.max(70,Math.min(H-20,goose.y));
+
+ // Предметы
+ if(frame%75===0)spawnItem();
+ if(frame%140===0)spawnEnemy();
+
+ items.forEach((it,i)=>{
+  it.phase+=.05;
+  let emoji=it.type==="brain"?"🧠":"🍞";
+  ctx.font="27px Arial";
+  ctx.fillText(emoji,it.x,it.y+Math.sin(it.phase)*5);
+
+  if(Math.hypot(it.x-goose.x,it.y-goose.y)<35){
+   score+=it.type==="brain"?10:5;
+   chaos=Math.min(100,chaos+2);
+   burst(it.x,it.y,"#ffe66d");
+   items.splice(i,1);
+  }
+ });
+
+ // Утки
+ enemies.forEach((e,i)=>{
+  if(e.stunned>0)e.stunned--;
+  else{
+   let angle=Math.atan2(goose.y-e.y,goose.x-e.x);
+   e.vx+=Math.cos(angle)*.025;
+   e.vy+=Math.sin(angle)*.025;
+  }
+  e.vx*=.99;e.vy*=.99;
+  e.x+=e.vx;e.y+=e.vy;
+  e.x=Math.max(10,Math.min(W-10,e.x));
+  e.y=Math.max(65,Math.min(H-10,e.y));
+
+  ctx.font="30px Arial";
+  ctx.fillText(e.stunned>0?"😵":"🦆",e.x-15,e.y+10);
+
+  if(e.stunned===0&&Math.hypot(e.x-goose.x,e.y-goose.y)<35){
+   score=Math.max(0,score-1);
+   chaos=Math.min(100,chaos+1);
+   e.vx*=-2;e.vy*=-2;
+   burst(e.x,e.y,"#ff7777");
+  }
+ });
+
+ // Гусь
+ ctx.save();
+ ctx.translate(goose.x,goose.y);
+ ctx.rotate(Math.sin(frame*.1)*.1);
+ ctx.font="45px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("🪿",0,15);
+ ctx.restore();
+
+ // Частицы
+ particles.forEach((p,i)=>{
+  p.x+=p.vx;p.y+=p.vy;p.life--;
+  ctx.globalAlpha=Math.max(0,p.life/30);
+  ctx.fillStyle=p.color;
+  ctx.fillRect(p.x,p.y,5,5);
+  ctx.globalAlpha=1;
+  if(p.life<=0)particles.splice(i,1);
+ });
+
+ // Глюки
+ if(glitch>0){
+  glitch--;
+  ctx.fillStyle="#a1ff8a33";
+  ctx.fillRect(random(0,W),random(0,H),random(20,200),10);
+ }
+
+ // Хаос
+ if(chaos>=100){
+  chaos=0;
+  $("warning").textContent="🧠 ТВОЙ ГУСЬ ПЕРЕШЁЛ НА ДРУГОЙ УРОВЕНЬ СОЗНАНИЯ";
+  score+=25;
+  rotation+=Math.PI/2;
+ }
+
+ if(frame%300===0){
+  chaos=Math.min(100,chaos+5);
+ }
+
+ $("score").textContent=score;
+ $("chaos").textContent=Math.floor(chaos);
+
+ if(score>record){
+  record=score;
+  localStorage.setItem("gooseRecord",record);
+  $("record").textContent=record;
+ }
+
+ // Босс
+ if(score>=100){
+  ctx.font="24px Arial";
+  ctx.fillStyle="#ff6cbd";
+  ctx.fillText("👑 МЕГА-ГУСЬ НАБЛЮДАЕТ ЗА ТОБОЙ",W/2-180,90);
+ }
+
+ ctx.restore();
+
+ requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
